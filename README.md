@@ -1,10 +1,9 @@
 # GameBox Home
 
 Pantalla de inicio ligera para una TV box Android 7.1.2 (Amlogic GXL, 2 GB de RAM).
-Java sin librerías externas. Filas: Streaming, Favoritos, Todas las apps y Sistema.
+Java sin librerías externas. Barra superior, área destacada y filas: Streaming, Favoritos y Todas las apps.
 
 - OK abre; mantener OK o pulsar Menú marca un favorito; Atrás no hace nada en Inicio.
 - El APK se genera solo en GitHub Actions y queda en **Releases**.
-- Es una compilación de depuración con una firma nueva en cada ejecución: para
-  actualizar hay que desinstalar antes (`pm uninstall com.andresynw.gamebox`), y se
-  pierden los favoritos.
+- Es una compilación de depuración. La firma se guarda en la caché de Actions; si la caché
+  se pierde, hay que desinstalar antes de actualizar (se pierden los favoritos).

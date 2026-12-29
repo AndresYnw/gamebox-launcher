@@ -24,6 +24,7 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -33,6 +34,8 @@ import java.util.Set;
 
 /** Pantalla de inicio para TV: filas de tarjetas grandes, solo con control remoto. */
 public class MainActivity extends Activity {
+    private static final int DARK = Color.rgb(10, 14, 20);
+    private static final int ACCENT = Color.rgb(143, 227, 192);
     private static final String[] STREAMING = {
         "com.netflix.mediaclient", "com.netflix.ninja", "com.google.android.youtube.tv",
         "com.amazon.amazonvideo.livingroom", "com.disney.disneyplus", "com.wbd.stream",
@@ -51,7 +54,10 @@ public class MainActivity extends Activity {
     private final Map<String, App> apps = new HashMap<>();
     private SharedPreferences prefs;
     private LinearLayout rows;
-    private TextView title;
+    private TextView title, kind;
+    private ImageView heroArt;
+    private LinearLayout hero;
+    private View appsFirst, streamingFirst;
     private String focusedKey;
     private View restore;
 
@@ -61,29 +67,38 @@ public class MainActivity extends Activity {
         prefs = getSharedPreferences("home", MODE_PRIVATE);
 
         LinearLayout root = column();
-        GradientDrawable background = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-                new int[] {Color.rgb(20, 36, 52), Color.rgb(10, 14, 20)});
-        root.setBackground(background);
-        root.setPadding(0, dp(24), 0, 0);
+        root.setBackgroundColor(DARK);
+        root.setClipChildren(false);
 
         LinearLayout top = new LinearLayout(this);
-        top.setPadding(dp(48), 0, dp(48), 0);
-        top.addView(text("GameBox", 18, Color.rgb(143, 227, 192)),
-                new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        top.setGravity(Gravity.CENTER_VERTICAL);
+        top.setPadding(dp(48), dp(14), dp(48), dp(6));
+        top.addView(pill("Inicio", view -> focus(streamingFirst)));
+        top.addView(pill("Apps", view -> focus(appsFirst)));
+        top.addView(pill("Ajustes", view -> openSettings()));
+        top.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1));
         TextClock clock = new TextClock(this);
         clock.setTextColor(Color.WHITE);
         clock.setTextSize(22);
         top.addView(clock);
         root.addView(top);
 
-        title = text("", 40, Color.WHITE);
-        title.setTypeface(Typeface.DEFAULT_BOLD);
-        title.setPadding(dp(48), dp(20), dp(48), 0);
+        hero = new LinearLayout(this);
+        hero.setGravity(Gravity.CENTER_VERTICAL);
+        hero.setPadding(dp(48), dp(12), dp(48), dp(12));
+        LinearLayout words = column();
+        kind = text("", 15, ACCENT);
+        words.addView(kind);
+        title = text("", 52, Color.WHITE);
+        title.setTypeface(Typeface.create("sans-serif-light", Typeface.NORMAL));
         title.setSingleLine(true);
-        root.addView(title);
-        TextView hint = text("OK: abrir  ·  Mantén OK o pulsa Menú: favorito", 15, Color.rgb(195, 204, 214));
-        hint.setPadding(dp(48), 0, dp(48), dp(12));
-        root.addView(hint);
+        words.addView(title);
+        words.addView(text("OK: abrir  ·  Mantén OK o pulsa Menú: favorito", 15, Color.rgb(195, 204, 214)));
+        hero.addView(words, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        heroArt = new ImageView(this);
+        heroArt.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        hero.addView(heroArt, new LinearLayout.LayoutParams(dp(360), dp(180)));
+        root.addView(hero, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(220)));
 
         ScrollView scroll = new ScrollView(this);
         scroll.setVerticalScrollBarEnabled(false);
@@ -115,7 +130,8 @@ public class MainActivity extends Activity {
             Intent query = new Intent(Intent.ACTION_MAIN).addCategory(category);
             for (ResolveInfo info : pm.queryIntentActivities(query, 0)) {
                 String pkg = info.activityInfo.packageName;
-                if (pkg.equals(getPackageName()) || HIDDEN.contains(pkg)) continue;
+                // Los ajustes ya están en la barra superior.
+                if (pkg.equals(getPackageName()) || HIDDEN.contains(pkg) || pkg.endsWith(".settings")) continue;
                 installed.add(pkg);
                 if (apps.containsKey(pkg)) continue;
                 App app = new App();
@@ -154,17 +170,47 @@ public class MainActivity extends Activity {
         addRow("Favoritos", favorite);
         addRow("Todas las apps", all);
 
-        LinearLayout system = addRowTitle("Sistema");
-        App settings = new App();
-        settings.pkg = "settings";
-        settings.label = "Ajustes";
-        settings.launch = new Intent(Settings.ACTION_SETTINGS);
-        system.addView(card("Sistema", settings));
+        streamingFirst = firstCard(streaming.isEmpty() ? null : "Streaming");
+        appsFirst = firstCard("Todas las apps");
+        if (restore == null) restore = streamingFirst != null ? streamingFirst : appsFirst;
+        focus(restore);
+    }
 
-        if (restore == null && rows.getChildCount() > 1) {
-            restore = ((ViewGroup) ((ViewGroup) rows.getChildAt(1)).getChildAt(0)).getChildAt(0);
+    private View firstCard(String row) {
+        if (row == null) return null;
+        View found = rows.findViewWithTag(row);
+        return found == null ? null : ((ViewGroup) found).getChildAt(0);
+    }
+
+    private void focus(View view) {
+        if (view != null) view.requestFocus();
+    }
+
+    private void openSettings() {
+        try {
+            startActivity(new Intent(Settings.ACTION_SETTINGS));
+        } catch (RuntimeException error) {
+            Toast.makeText(this, "No se pudo abrir Ajustes", Toast.LENGTH_SHORT).show();
         }
-        if (restore != null) restore.requestFocus();
+    }
+
+    private TextView pill(String name, View.OnClickListener action) {
+        TextView pill = text(name, 17, Color.WHITE);
+        pill.setPadding(dp(20), dp(8), dp(20), dp(8));
+        pill.setFocusable(true);
+        pill.setClickable(true);
+        pill.setOnClickListener(action);
+        pill.setOnFocusChangeListener((view, focused) -> view.setBackground(focused ? box(true, DARK) : null));
+        return pill;
+    }
+
+    /** Color de cada app para la tarjeta y el área destacada. */
+    private static int tint(String pkg) {
+        if (pkg.startsWith("com.netflix")) return Color.rgb(120, 22, 30);
+        if (pkg.contains("youtube")) return Color.rgb(150, 34, 34);
+        if (pkg.equals("com.android.vending")) return Color.rgb(24, 100, 96);
+        if (pkg.contains("chrome")) return Color.rgb(40, 76, 140);
+        return Color.rgb(44, 58, 78);
     }
 
     private LinearLayout addRowTitle(String name) {
@@ -186,6 +232,7 @@ public class MainActivity extends Activity {
     private void addRow(String name, List<App> list) {
         if (list.isEmpty()) return;
         LinearLayout row = addRowTitle(name);
+        row.setTag(name);
         for (App app : list) row.addView(card(name, app));
     }
 
@@ -194,33 +241,35 @@ public class MainActivity extends Activity {
         card.setGravity(Gravity.CENTER);
         card.setFocusable(true);
         card.setClickable(true);
-        card.setBackground(box(false));
+        final boolean big = !row.equals("Todas las apps");
+        final int color = tint(app.pkg);
+        card.setBackground(box(false, color));
         card.setPadding(dp(8), dp(8), dp(8), dp(8));
 
         if (app.art != null) {
             ImageView image = new ImageView(this);
             image.setImageDrawable(app.art);
             image.setScaleType(ImageView.ScaleType.FIT_CENTER);
-            card.addView(image, new LinearLayout.LayoutParams(dp(app.banner ? 196 : 64), 0, 1));
+            card.addView(image, new LinearLayout.LayoutParams(dp(app.banner ? (big ? 250 : 176) : (big ? 84 : 56)), 0, 1));
         }
         TextView label = text(app.label, app.art == null ? 22 : 14, Color.WHITE);
         label.setSingleLine(true);
         label.setGravity(Gravity.CENTER);
         card.addView(label);
 
-        LinearLayout.LayoutParams size = new LinearLayout.LayoutParams(dp(212), dp(124));
+        LinearLayout.LayoutParams size = new LinearLayout.LayoutParams(dp(big ? 280 : 196), dp(big ? 158 : 112));
         size.rightMargin = dp(20);
         card.setLayoutParams(size);
 
         final String key = row + "/" + app.pkg;
         if (key.equals(focusedKey)) restore = card;
         card.setOnFocusChangeListener((view, focused) -> {
-            view.setBackground(box(focused));
+            view.setBackground(box(focused, color));
             float scale = focused ? 1.08f : 1f;
             view.animate().scaleX(scale).scaleY(scale).setDuration(120);
             if (focused) {
                 focusedKey = key;
-                title.setText(app.label);
+                showHero(app, color);
             }
         });
         card.setOnClickListener(view -> open(app));
@@ -245,7 +294,6 @@ public class MainActivity extends Activity {
     }
 
     private boolean toggleFavorite(App app) {
-        if (app.pkg.equals("settings")) return false;
         Set<String> favorites = favorites();
         boolean added = favorites.add(app.pkg);
         if (!added) favorites.remove(app.pkg);
@@ -256,11 +304,19 @@ public class MainActivity extends Activity {
         return true;
     }
 
-    private GradientDrawable box(boolean focused) {
-        GradientDrawable box = new GradientDrawable();
-        box.setColor(focused ? Color.argb(80, 143, 227, 192) : Color.argb(28, 255, 255, 255));
+    private void showHero(App app, int color) {
+        title.setText(app.label);
+        kind.setText(Arrays.asList(STREAMING).contains(app.pkg) ? "STREAMING" : "APLICACIÓN");
+        heroArt.setImageDrawable(app.art);
+        hero.setBackground(new GradientDrawable(GradientDrawable.Orientation.RIGHT_LEFT, new int[] {color, DARK}));
+    }
+
+    /** Tarjeta con degradado; la seleccionada lleva un borde translúcido. */
+    private GradientDrawable box(boolean focused, int color) {
+        GradientDrawable box = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                new int[] {color, Color.rgb(20, 26, 35)});
         box.setCornerRadius(dp(10));
-        if (focused) box.setStroke(dp(3), Color.rgb(143, 227, 192));
+        if (focused) box.setStroke(dp(4), Color.argb(230, 143, 227, 192));
         return box;
     }
 
