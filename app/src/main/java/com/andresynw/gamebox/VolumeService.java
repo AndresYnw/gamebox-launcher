@@ -71,7 +71,7 @@ public class VolumeService extends AccessibilityService {
             params.y = dp(56);
             windows.addView(panel, params);
         }
-        label.setText(volume == 0 ? "Silencio" : "Volumen " + volume);
+        label.setText(volume == 0 ? "Silencio" : "Volumen " + Math.round(volume * 100f / max));
         bar.setMax(max);
         bar.setProgress(volume);
         handler.removeCallbacks(hide);
