@@ -1,0 +1,15 @@
+plugins { id 'com.android.application' }
+
+android {
+    namespace 'com.andresynw.gamebox'
+    compileSdk 34
+    defaultConfig {
+        applicationId 'com.andresynw.gamebox'
+        minSdk 25
+        targetSdk 25
+        versionCode 1
+        versionName '0.1'
+    }
+    // targetSdk 25 es a propósito: el equipo es Android 7.1.2 y no va a Play Store.
+    lint { abortOnError false }
+}
