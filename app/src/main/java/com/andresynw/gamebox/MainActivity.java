@@ -57,7 +57,8 @@ public class MainActivity extends Activity {
     private TextView title, kind;
     private ImageView heroArt;
     private LinearLayout hero;
-    private View appsFirst, streamingFirst;
+    private View streamingFirst;
+    private boolean showAll;
     private String focusedKey;
     private View restore;
 
@@ -73,8 +74,8 @@ public class MainActivity extends Activity {
         LinearLayout top = new LinearLayout(this);
         top.setGravity(Gravity.CENTER_VERTICAL);
         top.setPadding(dp(48), dp(14), dp(48), dp(6));
-        top.addView(pill("Inicio", view -> focus(streamingFirst)));
-        top.addView(pill("Apps", view -> focus(appsFirst)));
+        top.addView(pill("Inicio", view -> show(false)));
+        top.addView(pill("Apps", view -> show(true)));
         top.addView(pill("Ajustes", view -> openSettings()));
         top.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1));
         TextClock clock = new TextClock(this);
@@ -120,6 +121,20 @@ public class MainActivity extends Activity {
     /** Atrás no cierra la pantalla de inicio. */
     @Override
     public void onBackPressed() {
+        if (showAll) show(false);
+    }
+
+    /** El botón Inicio del control vuelve a la pantalla principal. */
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        show(false);
+    }
+
+    private void show(boolean all) {
+        showAll = all;
+        focusedKey = null;
+        draw();
     }
 
     private void loadApps() {
@@ -157,6 +172,12 @@ public class MainActivity extends Activity {
         List<App> all = new ArrayList<>(apps.values());
         Collections.sort(all, (a, b) -> a.label.compareToIgnoreCase(b.label));
 
+        hero.setVisibility(showAll ? View.GONE : View.VISIBLE);
+        if (showAll) {
+            drawGrid(all);
+            return;
+        }
+
         List<App> streaming = new ArrayList<>();
         for (String pkg : STREAMING) {
             if (apps.containsKey(pkg)) streaming.add(apps.get(pkg));
@@ -171,9 +192,21 @@ public class MainActivity extends Activity {
         addRow("Todas las apps", all);
 
         streamingFirst = firstCard(streaming.isEmpty() ? null : "Streaming");
-        appsFirst = firstCard("Todas las apps");
-        if (restore == null) restore = streamingFirst != null ? streamingFirst : appsFirst;
+        if (restore == null) restore = streamingFirst != null ? streamingFirst : firstCard("Todas las apps");
         focus(restore);
+    }
+
+    /** Todas las apps a la vista, cinco por fila. */
+    private void drawGrid(List<App> all) {
+        LinearLayout row = null;
+        View first = null;
+        for (int i = 0; i < all.size(); i++) {
+            if (i % 5 == 0) row = addRowTitle(i == 0 ? "Todas las apps (" + all.size() + ")" : null);
+            View card = card("Todas las apps", all.get(i));
+            row.addView(card);
+            if (first == null) first = card;
+        }
+        focus(restore != null ? restore : first);
     }
 
     private View firstCard(String row) {
@@ -216,7 +249,7 @@ public class MainActivity extends Activity {
     private LinearLayout addRowTitle(String name) {
         TextView heading = text(name, 18, Color.WHITE);
         heading.setPadding(dp(48), dp(8), 0, 0);
-        rows.addView(heading);
+        if (name != null) rows.addView(heading);
 
         HorizontalScrollView scroll = new HorizontalScrollView(this);
         scroll.setHorizontalScrollBarEnabled(false);

@@ -7,3 +7,5 @@ Java sin librerías externas. Barra superior, área destacada y filas: Streaming
 - El APK se genera solo en GitHub Actions y queda en **Releases**.
 - Es una compilación de depuración. La firma se guarda en la caché de Actions; si la caché
   se pierde, hay que desinstalar antes de actualizar (se pierden los favoritos).
+- Apps muestra todas en cuadrícula. El servicio opcional "Volumen GameBox" dibuja una barra
+  de volumen de TV; solo atiende las teclas de volumen.
