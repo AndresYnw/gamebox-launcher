@@ -1,5 +1,8 @@
 package com.andresynw.gamebox;
 
+import android.animation.ObjectAnimator;
+import android.animation.PropertyValuesHolder;
+import android.animation.ValueAnimator;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Intent;
@@ -37,19 +40,19 @@ import java.util.List;
 
 /** Spirited Home: tres apps sobre el fondo, sección Aplicaciones y personalización. */
 public class MainActivity extends Activity {
-    private static final String WALL = "https://w.wallhaven.cc/full/x6/wallhaven-x6mlg3.png";
+    private static final String WALL = "https://w.wallhaven.cc/full/85/wallhaven-852xq2.png";
     private static final int WARM = Color.rgb(255, 184, 100);
 
     private static final class App {
         String pkg, label;
         Intent launch;
         Drawable art;
-        boolean banner;
     }
 
     private final List<App> apps = new ArrayList<>();
     private SharedPreferences prefs;
     private ImageView wall;
+    private ObjectAnimator motion;
     private LinearLayout body;
     private boolean grid, downloading;
     private int pickSlot = -1, lastSlot;
@@ -69,6 +72,11 @@ public class MainActivity extends Activity {
         wall.setScaleX(1.06f);
         wall.setScaleY(1.06f);
         root.addView(wall);
+
+        View shade = new View(this);
+        shade.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[] {Color.argb(170, 0, 0, 0), 0, 0, 0, Color.argb(150, 0, 0, 0)}));
+        root.addView(shade);
 
         LinearLayout page = new LinearLayout(this);
         page.setOrientation(LinearLayout.VERTICAL);
@@ -102,6 +110,31 @@ public class MainActivity extends Activity {
         super.onResume();
         loadApps();
         draw();
+        animateWall();
+    }
+
+    /** Se detiene al salir para no gastar recursos dentro de otras apps. */
+    @Override
+    protected void onPause() {
+        super.onPause();
+        if (motion != null) motion.cancel();
+    }
+
+    /** Acercamiento y paneo muy lento: parece vivo y lo hace la GPU. */
+    private void animateWall() {
+        if (motion != null) motion.cancel();
+        wall.setScaleX(1.06f);
+        wall.setScaleY(1.06f);
+        wall.setTranslationX(0);
+        if (!prefs.getBoolean("anim", true)) return;
+        motion = ObjectAnimator.ofPropertyValuesHolder(wall,
+                PropertyValuesHolder.ofFloat(View.SCALE_X, 1.06f, 1.16f),
+                PropertyValuesHolder.ofFloat(View.SCALE_Y, 1.06f, 1.16f),
+                PropertyValuesHolder.ofFloat(View.TRANSLATION_X, 0, screenW / 40f));
+        motion.setDuration(25000);
+        motion.setRepeatCount(ValueAnimator.INFINITE);
+        motion.setRepeatMode(ValueAnimator.REVERSE);
+        motion.start();
     }
 
     @Override
@@ -125,7 +158,7 @@ public class MainActivity extends Activity {
     private void loadWall() {
         wall.setImageDrawable(null);
         if (!prefs.getBoolean("wall", true)) return;
-        final File file = new File(getFilesDir(), "fondo.jpg");
+        final File file = new File(getFilesDir(), "fondo-852xq2.jpg");
         if (file.exists()) {
             wall.setImageBitmap(BitmapFactory.decodeFile(file.getPath()));
             return;
@@ -144,7 +177,7 @@ public class MainActivity extends Activity {
                     for (int n; (n = in.read(buffer)) > 0; ) out.write(buffer, 0, n);
                 }
                 BitmapFactory.Options small = new BitmapFactory.Options();
-                small.inSampleSize = 4;
+                small.inSampleSize = 2;
                 Bitmap image = BitmapFactory.decodeFile(raw.getPath(), small);
                 try (FileOutputStream out = new FileOutputStream(file)) {
                     image.compress(Bitmap.CompressFormat.JPEG, 92, out);
@@ -176,17 +209,27 @@ public class MainActivity extends Activity {
                 app.label = String.valueOf(info.loadLabel(pm));
                 app.launch = new Intent(query).setClassName(pkg, info.activityInfo.name)
                         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                app.art = info.activityInfo.loadBanner(pm);
-                app.banner = app.art != null;
-                if (app.art == null) app.art = info.loadIcon(pm);
+                // Icono en vez de carátula: no trae rectángulo de fondo.
+                app.art = info.loadIcon(pm);
                 apps.add(app);
             }
         }
         Collections.sort(apps, (a, b) -> a.label.compareToIgnoreCase(b.label));
     }
 
-    private String slot(int i) {
-        return prefs.getString("slot" + i, "");
+    private static final int MAX = 8;
+
+    /** Favoritas instaladas, en orden. */
+    private List<String> favorites() {
+        String saved = prefs.getString("favs", prefs.getString("slot0", "") + ","
+                + prefs.getString("slot1", "") + "," + prefs.getString("slot2", ""));
+        List<String> list = new ArrayList<>();
+        for (String pkg : saved.split(",")) if (find(pkg) != null && !list.contains(pkg)) list.add(pkg);
+        return list;
+    }
+
+    private void save(List<String> list) {
+        prefs.edit().putString("favs", android.text.TextUtils.join(",", list)).apply();
     }
 
     private App find(String pkg) {
@@ -202,26 +245,26 @@ public class MainActivity extends Activity {
             LinearLayout row = new LinearLayout(this);
             row.setGravity(Gravity.CENTER);
             row.setClipChildren(false);
-            row.setPadding(0, 0, 0, screenW / 40);
-            View[] cards = new View[3];
-            for (int i = 0; i < 3; i++) {
+            List<String> favs = favorites();
+            int total = Math.min(favs.size() + 1, MAX);
+            for (int i = 0; i < total; i++) {
                 final int n = i;
-                App app = find(slot(i));
-                cards[i] = card(app, (int) (screenW * 0.24f * size), (int) (screenW * 0.135f * size));
-                cards[i].setOnClickListener(v -> {
+                App app = i < favs.size() ? find(favs.get(i)) : null;
+                View card = card(app, (int) (screenW * 0.08f * size), (int) (screenW * 0.075f * size));
+                card.setOnClickListener(v -> {
                     lastSlot = n;
-                    if (app == null) pick(n); else open(app);
+                    if (app == null) pick(MAX); else open(app);
                 });
-                cards[i].setOnLongClickListener(v -> slotMenu(n));
-                row.addView(cards[i]);
+                if (app != null) card.setOnLongClickListener(v -> slotMenu(n));
+                row.addView(card);
             }
             body.addView(row);
-            cards[lastSlot].requestFocus();
+            row.getChildAt(Math.min(lastSlot, total - 1)).requestFocus();
             return;
         }
         body.setGravity(Gravity.TOP);
-        TextView hint = text(pickSlot >= 0 ? "Elige la app para el espacio " + (pickSlot + 1)
-                : "OK: abrir  ·  Mantén OK: poner en Inicio", 16);
+        TextView hint = text(pickSlot >= 0 ? "Elige una app para Inicio"
+                : "OK: abrir  ·  Mantén OK: añadir a Inicio", 16);
         hint.setPadding(0, screenW / 60, 0, screenW / 80);
         body.addView(hint);
         ScrollView scroll = new ScrollView(this);
@@ -229,14 +272,12 @@ public class MainActivity extends Activity {
         table.setColumnCount(5);
         table.setPadding(screenW / 80, screenW / 80, screenW / 80, screenW / 20);
         for (App app : apps) {
-            View card = card(app, (int) (screenW * 0.145f * size), (int) (screenW * 0.09f * size));
+            View card = card(app, (int) (screenW * 0.13f * size), (int) (screenW * 0.085f * size));
             card.setOnClickListener(v -> {
                 if (pickSlot < 0) open(app); else assign(pickSlot, app);
             });
             card.setOnLongClickListener(v -> {
-                new AlertDialog.Builder(this).setTitle(app.label)
-                        .setItems(new String[] {"Inicio: espacio 1", "Inicio: espacio 2", "Inicio: espacio 3"},
-                                (d, which) -> assign(which, app)).show();
+                assign(MAX, app);
                 return true;
             });
             table.addView(card);
@@ -254,13 +295,13 @@ public class MainActivity extends Activity {
         card.setFocusable(true);
         card.setClickable(true);
         card.setBackground(glass(false));
-        card.setPadding(10, 10, 10, 10);
+        card.setPadding(4, 4, 4, 4);
         if (app != null) {
             ImageView image = new ImageView(this);
             image.setImageDrawable(app.art);
-            card.addView(image, new LinearLayout.LayoutParams(app.banner ? width * 8 / 10 : height / 2, height * 55 / 100));
+            card.addView(image, new LinearLayout.LayoutParams(height * 6 / 10, height * 6 / 10));
         }
-        TextView label = text(app == null ? "+  Añadir" : app.label, 15);
+        TextView label = text(app == null ? "+" : app.label, app == null ? 26 : 11);
         label.setSingleLine(true);
         label.setGravity(Gravity.CENTER);
         card.addView(label);
@@ -272,10 +313,13 @@ public class MainActivity extends Activity {
             card.setLayoutParams(place);
         } else {
             LinearLayout.LayoutParams side = new LinearLayout.LayoutParams(width, height);
-            side.setMargins(screenW / 80, 0, screenW / 80, 0);
+            side.setMargins(screenW / 200, 0, screenW / 200, 0);
             card.setLayoutParams(side);
         }
+        // En Inicio el nombre solo aparece en la app seleccionada.
+        if (!grid && app != null) label.setVisibility(View.INVISIBLE);
         card.setOnFocusChangeListener((v, focused) -> {
+            if (!grid && app != null) label.setVisibility(focused ? View.VISIBLE : View.INVISIBLE);
             v.setBackground(glass(focused));
             float scale = focused ? 1.08f : 1f;
             v.animate().scaleX(scale).scaleY(scale).setDuration(prefs.getBoolean("anim", true) ? 140 : 0);
@@ -288,9 +332,9 @@ public class MainActivity extends Activity {
 
     private GradientDrawable glass(boolean focused) {
         GradientDrawable box = new GradientDrawable();
-        box.setColor(focused ? Color.argb(175, 30, 32, 45) : Color.argb(105, 12, 16, 28));
+        box.setColor(focused ? Color.argb(70, 255, 255, 255) : Color.TRANSPARENT);
         box.setCornerRadius(screenW / 100);
-        box.setStroke(focused ? screenW / 400 : 1, focused ? WARM : Color.argb(60, 255, 255, 255));
+        box.setStroke(focused ? screenW / 400 : 1, focused ? WARM : Color.TRANSPARENT);
         return box;
     }
 
@@ -300,26 +344,35 @@ public class MainActivity extends Activity {
         draw();
     }
 
+    /** n es la posición a reemplazar, o MAX para añadir al final. */
     private void assign(int n, App app) {
-        prefs.edit().putString("slot" + n, app.pkg).apply();
-        lastSlot = n;
+        List<String> list = favorites();
+        if (list.contains(app.pkg)) toast("Ya está en Inicio");
+        else if (n < list.size()) list.set(n, app.pkg);
+        else if (list.size() < MAX) list.add(app.pkg);
+        else toast("Máximo " + MAX + " apps");
+        save(list);
+        lastSlot = Math.max(list.indexOf(app.pkg), 0);
         show(false);
     }
 
     private boolean slotMenu(int n) {
         String[] options = {"Cambiar app", "Mover a la izquierda", "Mover a la derecha", "Quitar de Inicio"};
-        new AlertDialog.Builder(this).setTitle("Espacio " + (n + 1)).setItems(options, (d, which) -> {
-            if (which == 0) pick(n);
-            else if (which == 3) {
-                prefs.edit().remove("slot" + n).apply();
-                draw();
-            } else {
-                int other = (n + (which == 1 ? 2 : 1)) % 3;
-                String mine = slot(n);
-                prefs.edit().putString("slot" + n, slot(other)).putString("slot" + other, mine).apply();
-                lastSlot = other;
-                draw();
+        new AlertDialog.Builder(this).setTitle("Favorita " + (n + 1)).setItems(options, (d, which) -> {
+            List<String> list = favorites();
+            if (which == 0) {
+                pick(n);
+                return;
             }
+            if (which == 3) {
+                list.remove(n);
+            } else {
+                int other = (n + (which == 1 ? list.size() - 1 : 1)) % list.size();
+                Collections.swap(list, n, other);
+                lastSlot = other;
+            }
+            save(list);
+            draw();
         }).show();
         return true;
     }
@@ -333,6 +386,7 @@ public class MainActivity extends Activity {
                 draw();
             } else if (which == 1) {
                 prefs.edit().putBoolean("anim", !prefs.getBoolean("anim", true)).apply();
+                animateWall();
             } else if (which == 2) {
                 prefs.edit().putBoolean("wall", !prefs.getBoolean("wall", true)).apply();
                 loadWall();
